@@ -50,6 +50,7 @@ class SNAClient:
             verify=config.verify_tls,
             timeout=config.timeout,
             follow_redirects=True,
+            http2=True,
         )
         self._authenticated_at: float | None = None
         self._lock = threading.Lock()
@@ -314,6 +315,12 @@ class SNAClient:
         body = self.request(
             "GET", f"/smc-configuration/rest/v1/tenants/{tid}/exporters"
         )
+        if not isinstance(body, (dict, list)):
+            raise SNAError(
+                "Flow sources endpoint returned a non-JSON response. "
+                "Check SNA API compatibility and endpoint access; use sna_raw_get "
+                "to inspect the response status and content type."
+            )
         return _extract_list(body)
 
     def get_domain_info(self) -> Any:
