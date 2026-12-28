@@ -64,6 +64,9 @@ only run when `ISE_ENABLE_ANC_ACTIONS=true`; reads work without it.
 - **Reporting is asynchronous**: submit a query, poll for completion, then fetch
   results. The client handles both the v1 (`status == COMPLETED` / `percentComplete`)
   and v2 (`percentComplete`) flavours.
+- The SNA HTTP client negotiates **HTTP/2 when the Manager supports it**, and
+  falls back to HTTP/1.1 otherwise. This is needed by some Manager deployments
+  that reject HTTP/1.1 requests.
 - SNA Managers ship a **self-signed TLS cert**; `SNA_VERIFY_TLS` defaults to
   `false` for lab use. Enable it (with a proper CA/cert) for production.
 - On deployments with a **Data Store** (`dataStoreType: CDS`, see
@@ -91,7 +94,7 @@ They return an envelope so you always know if data was truncated:
 git clone https://github.com/CiscoDevNet/secure-network-analytics-mcp-community.git
 cd secure-network-analytics-mcp-community
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e .        # add ".[dev]" for tests
+pip install -e .        # add ".[dev]" for tests; HTTP/2 support is installed via httpx[http2]
 cp .env.example .env    # then fill in your SNA (and optional ISE) credentials
 ```
 
