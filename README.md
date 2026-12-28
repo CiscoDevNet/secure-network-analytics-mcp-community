@@ -68,7 +68,9 @@ only run when `ISE_ENABLE_ANC_ACTIONS=true`; reads work without it.
   falls back to HTTP/1.1 otherwise. This is needed by some Manager deployments
   that reject HTTP/1.1 requests.
 - SNA Managers ship a **self-signed TLS cert**; `SNA_VERIFY_TLS` defaults to
-  `false` for lab use. Enable it (with a proper CA/cert) for production.
+  `false` for lab use. Enable it (with a proper CA/cert) for production. If
+  TLS verification fails, check that `SNA_VERIFY_TLS` is configured for your
+  environment and that the Manager certificate chains to the configured CA.
 - On deployments with a **Data Store** (`dataStoreType: CDS`, see
   `sna_get_domain_info`), the legacy **SOAP** API (e.g. host snapshot) is **not
   supported**, so this server uses REST endpoints exclusively.
