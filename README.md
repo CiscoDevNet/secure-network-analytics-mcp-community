@@ -113,6 +113,14 @@ All settings come from environment variables (never hardcoded):
 | `SNA_POLL_INTERVAL` | no | `1` | Async poll interval (s) |
 | `SNA_POLL_TIMEOUT` | no | `300` | Async poll timeout (s) |
 
+## Errors
+
+A failed tool call reports missing settings by name, API failures by HTTP
+status, and network failures by exception type. Server response bodies are not
+included. Most tools return an MCP error. `sna_test_connection`,
+`ise_anc_test_connection`, `ise_anc_create_policy`, `ise_anc_quarantine` and
+`ise_anc_clear` instead return a normal result with an `error` field.
+
 ## Run
 
 ```bash

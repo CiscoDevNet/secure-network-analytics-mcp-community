@@ -10,12 +10,16 @@ groups, create users) are intentionally omitted from this iteration.
 
 from __future__ import annotations
 
+import functools
+from collections.abc import Callable
 from typing import Any
 
+import httpx
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 from .client import SNAClient, SNAError, utc_window
-from .config import ISEConfig, SNAConfig
+from .config import ConfigError, ISEConfig, SNAConfig
 from .ise_client import ISEAncClient, ISEError
 from .shaping import DEFAULT_MAX_ITEMS, shape_list
 
@@ -23,6 +27,33 @@ mcp = MCPServer("sna-mcp")
 
 _client: SNAClient | None = None
 _ise_client: ISEAncClient | None = None
+
+# Failures we expect and whose text is meant for the caller. The MCP SDK hides
+# the message of any other exception behind "Error executing tool <name>".
+_EXPECTED_ERRORS = (ConfigError, SNAError, ISEError, httpx.HTTPError)
+
+
+def _error_text(exc: Exception) -> str:
+    # Transport errors are reported by class name only; see errors.py.
+    if isinstance(exc, httpx.HTTPError):
+        return f"SNA request failed: {type(exc).__name__}"
+    return str(exc)
+
+
+def _tool(fn: Callable[..., Any]) -> Callable[..., Any]:
+    """Register ``fn`` as an MCP tool that reports why an expected failure happened."""
+
+    @functools.wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return fn(*args, **kwargs)
+        except httpx.HTTPError as exc:
+            raise ToolError(_error_text(exc)) from exc
+        except _EXPECTED_ERRORS as exc:
+            raise ToolError(str(exc)) from exc
+
+    mcp.tool()(wrapper)
+    return wrapper
 
 
 def _get_client() -> SNAClient:
@@ -48,15 +79,15 @@ def _subject_filter(ip_address: str | None) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------- tools ---
-@mcp.tool()
+@_tool
 def sna_test_connection() -> dict[str, Any]:
     """Authenticate to the SNA Manager and confirm connectivity.
 
     Returns the current user context and the list of available tenants/domains.
     Use this first to verify the lab is reachable and credentials are valid.
     """
-    client = _get_client()
     try:
+        client = _get_client()
         user = client.user_context()
         tenants = client.list_tenants()
         return {
@@ -66,23 +97,23 @@ def sna_test_connection() -> dict[str, Any]:
             "tenants": tenants,
             "resolved_tenant_id": client.tenant_id(),
         }
-    except SNAError as exc:
-        return {"connected": False, "error": str(exc)}
+    except _EXPECTED_ERRORS as exc:
+        return {"connected": False, "error": _error_text(exc)}
 
 
-@mcp.tool()
+@_tool
 def sna_list_tenants() -> list[dict[str, Any]]:
     """List tenants/domains configured on the SNA Manager."""
     return _get_client().list_tenants()
 
 
-@mcp.tool()
+@_tool
 def sna_get_user_context() -> Any:
     """Get the user context (username, roles, permissions) for the API user."""
     return _get_client().user_context()
 
 
-@mcp.tool()
+@_tool
 def sna_list_users(
     max_items: int = DEFAULT_MAX_ITEMS, fields: list[str] | None = None
 ) -> dict[str, Any]:
@@ -95,7 +126,7 @@ def sna_list_users(
     return shape_list(_get_client().list_users(), max_items, fields)
 
 
-@mcp.tool()
+@_tool
 def sna_list_host_groups(
     max_items: int = DEFAULT_MAX_ITEMS, fields: list[str] | None = None
 ) -> dict[str, Any]:
@@ -108,7 +139,7 @@ def sna_list_host_groups(
     return shape_list(_get_client().list_host_groups(), max_items, fields)
 
 
-@mcp.tool()
+@_tool
 def sna_search_host_groups(
     name_contains: str,
     max_items: int = DEFAULT_MAX_ITEMS,
@@ -133,13 +164,13 @@ def sna_search_host_groups(
     return shape_list(matches, max_items, fields)
 
 
-@mcp.tool()
+@_tool
 def sna_get_host_group(tag_id: int) -> Any:
     """Get the full definition of a single host group (tag) by its numeric id."""
     return _get_client().get_host_group(tag_id)
 
 
-@mcp.tool()
+@_tool
 def sna_query_flows(
     ip_address: str | None = None,
     peer_ip: str | None = None,
@@ -180,7 +211,7 @@ def sna_query_flows(
     return shape_list(_get_client().run_v2_flow_query(body), max_items, fields)
 
 
-@mcp.tool()
+@_tool
 def sna_get_security_events(
     ip_address: str,
     minutes: int = 60,
@@ -205,7 +236,7 @@ def sna_get_security_events(
     return shape_list(_get_client().run_v1_security_events(body), max_items, fields)
 
 
-@mcp.tool()
+@_tool
 def sna_top_ports(
     ip_address: str,
     minutes: int = 60,
@@ -222,7 +253,7 @@ def sna_top_ports(
     )
 
 
-@mcp.tool()
+@_tool
 def sna_top_conversations(
     ip_address: str,
     minutes: int = 60,
@@ -241,7 +272,7 @@ def sna_top_conversations(
     )
 
 
-@mcp.tool()
+@_tool
 def sna_top_hosts(
     ip_address: str | None = None,
     minutes: int = 60,
@@ -258,13 +289,13 @@ def sna_top_hosts(
     )
 
 
-@mcp.tool()
+@_tool
 def sna_get_cta_incidents(ip_address: str) -> Any:
     """Get Cognitive/Threat Analytics (CTA) incidents for a specific IP."""
     return _get_client().get_cta_incidents(ip_address)
 
 
-@mcp.tool()
+@_tool
 def sna_raw_get(path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
     """READ-ONLY discovery helper: issue a raw GET to any SNA API path.
 
@@ -283,7 +314,7 @@ def sna_raw_get(path: str, params: dict[str, Any] | None = None) -> dict[str, An
     return _get_client().raw_get(path, params=params)
 
 
-@mcp.tool()
+@_tool
 def sna_get_flow_sources(
     max_items: int = DEFAULT_MAX_ITEMS, fields: list[str] | None = None
 ) -> dict[str, Any]:
@@ -300,19 +331,19 @@ def sna_get_flow_sources(
     return shape_list(_get_client().get_flow_sources(), max_items, fields)
 
 
-@mcp.tool()
+@_tool
 def sna_get_domain_info() -> Any:
     """Get domain/tenant metadata (name, dataStoreType, resetHour, asNumbers)."""
     return _get_client().get_domain_info()
 
 
-@mcp.tool()
+@_tool
 def sna_list_data_roles() -> list[dict[str, Any]]:
     """List the data-role catalog (e.g. All Data Read-Only / Read-Write)."""
     return _get_client().list_data_roles()
 
 
-@mcp.tool()
+@_tool
 def sna_get_host_group_app_traffic(
     tag_id: int,
     minutes: int = 60,
@@ -335,7 +366,7 @@ def sna_get_host_group_app_traffic(
     )
 
 
-@mcp.tool()
+@_tool
 def sna_validate_segmentation(
     subject_tag_id: int,
     excluded_peer_tag_ids: list[int] | None = None,
@@ -396,7 +427,7 @@ def sna_validate_segmentation(
 # ANC (quarantine) is an ISE ERS capability, not SNA. These tools complete the
 # SNA-detect -> ISE-quarantine chain. Reads are always available; the mutating
 # quarantine/clear actions require ISE_ENABLE_ANC_ACTIONS=true.
-@mcp.tool()
+@_tool
 def ise_anc_test_connection() -> dict[str, Any]:
     """Verify the ISE ERS API is reachable and credentials are valid.
 
@@ -404,11 +435,11 @@ def ise_anc_test_connection() -> dict[str, Any]:
     """
     try:
         return _get_ise_client().test_connection()
-    except (ISEError, RuntimeError) as exc:
+    except (ConfigError, ISEError) as exc:
         return {"connected": False, "error": str(exc)}
 
 
-@mcp.tool()
+@_tool
 def ise_anc_list_policies(
     max_items: int = DEFAULT_MAX_ITEMS, fields: list[str] | None = None
 ) -> dict[str, Any]:
@@ -416,13 +447,13 @@ def ise_anc_list_policies(
     return shape_list(_get_ise_client().list_policies(), max_items, fields)
 
 
-@mcp.tool()
+@_tool
 def ise_anc_get_policy(name: str) -> Any:
     """Get an ISE ANC policy by name (shows its action, e.g. QUARANTINE)."""
     return _get_ise_client().get_policy(name)
 
 
-@mcp.tool()
+@_tool
 def ise_anc_list_endpoint_assignments(
     max_items: int = DEFAULT_MAX_ITEMS, fields: list[str] | None = None
 ) -> dict[str, Any]:
@@ -432,7 +463,7 @@ def ise_anc_list_endpoint_assignments(
     )
 
 
-@mcp.tool()
+@_tool
 def ise_anc_create_policy(name: str, action: str = "QUARANTINE") -> dict[str, Any]:
     """Create an ISE ANC policy (MUTATING; gated).
 
@@ -442,11 +473,11 @@ def ise_anc_create_policy(name: str, action: str = "QUARANTINE") -> dict[str, An
     """
     try:
         return _get_ise_client().create_policy(name, action)
-    except (ISEError, RuntimeError) as exc:
+    except (ConfigError, ISEError) as exc:
         return {"created": False, "error": str(exc)}
 
 
-@mcp.tool()
+@_tool
 def ise_anc_quarantine(
     policy_name: str,
     mac_address: str | None = None,
@@ -459,11 +490,11 @@ def ise_anc_quarantine(
     """
     try:
         return _get_ise_client().quarantine(policy_name, mac_address, ip_address)
-    except (ISEError, RuntimeError) as exc:
+    except (ConfigError, ISEError) as exc:
         return {"applied": False, "error": str(exc)}
 
 
-@mcp.tool()
+@_tool
 def ise_anc_clear(
     policy_name: str | None = None,
     mac_address: str | None = None,
@@ -476,7 +507,7 @@ def ise_anc_clear(
     """
     try:
         return _get_ise_client().clear(policy_name, mac_address, ip_address)
-    except (ISEError, RuntimeError) as exc:
+    except (ConfigError, ISEError) as exc:
         return {"cleared": False, "error": str(exc)}
 
 

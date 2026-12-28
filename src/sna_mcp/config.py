@@ -15,6 +15,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+class ConfigError(RuntimeError):
+    """Raised when required configuration is missing."""
+
+
 def load_dotenv(explicit_path: str | None = None) -> Path | None:
     """Load key=value pairs from a `.env` file into ``os.environ``.
 
@@ -109,7 +113,7 @@ class SNAConfig:
             if not value
         ]
         if missing:
-            raise RuntimeError(
+            raise ConfigError(
                 "Missing required environment variable(s): "
                 + ", ".join(missing)
                 + ". Set SNA_HOST, SNA_USERNAME, and SNA_PASSWORD."
@@ -173,7 +177,7 @@ class ISEConfig:
             if not value
         ]
         if missing:
-            raise RuntimeError(
+            raise ConfigError(
                 "Missing required environment variable(s) for ISE ANC: "
                 + ", ".join(missing)
                 + ". Set ISE_HOST, ISE_USERNAME, and ISE_PASSWORD (ERS admin)."

@@ -28,6 +28,7 @@ from typing import Any
 import httpx
 
 from .config import SNAConfig
+from .errors import describe_status
 
 XSRF_COOKIE_NAME = "XSRF-TOKEN"
 XSRF_HEADER_NAME = "X-XSRF-TOKEN"
@@ -118,9 +119,8 @@ class SNAClient:
             resp = self._do(method, path, json=json, params=params)
 
         if resp.status_code not in expected:
-            body = resp.text[:500]
             raise SNAError(
-                f"{method} {path} returned HTTP {resp.status_code}: {body}"
+                f"SNA {method} {path} returned {describe_status(resp.status_code)}"
             )
         if not resp.content:
             return None
