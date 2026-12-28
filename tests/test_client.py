@@ -106,6 +106,19 @@ def test_flow_sources_rejects_non_json_response(
         sna_client.get_flow_sources()
 
 
+def test_flow_sources_accepts_empty_success_response(
+    httpx_mock, sna_client: SNAClient
+) -> None:
+    add_login(httpx_mock)
+    httpx_mock.add_response(
+        url=f"{SNA_BASE}/smc-configuration/rest/v1/tenants/{TENANT_ID}/exporters",
+        status_code=200,
+        content=b"",
+    )
+
+    assert sna_client.get_flow_sources() == []
+
+
 def test_tenant_id_auto_resolves_first_tenant(httpx_mock) -> None:
     client = SNAClient(SNAConfig(host="sna.example.com", username="u", password="p"))
     add_login(httpx_mock)
