@@ -75,8 +75,48 @@ def test_401_mid_session_reauths_and_retries_once(httpx_mock, sna_client: SNACli
 def test_unexpected_status_raises_sna_error(httpx_mock, sna_client: SNAClient) -> None:
     add_login(httpx_mock)
     httpx_mock.add_response(url=USER_CONTEXT, status_code=500, text="boom")
-    with pytest.raises(SNAError, match="HTTP 500: boom"):
+    with pytest.raises(SNAError, match="HTTP 500 Internal Server Error$"):
         sna_client.request("GET", "/smc-users/rest/v1/user-context")
+
+
+def test_client_enables_http2(monkeypatch, sna_config: SNAConfig) -> None:
+    captured: dict[str, object] = {}
+
+    class FakeHttpxClient:
+        def __init__(self, **kwargs) -> None:
+            captured.update(kwargs)
+
+    monkeypatch.setattr("sna_mcp.client.httpx.Client", FakeHttpxClient)
+    SNAClient(sna_config)
+
+    assert captured["http2"] is True
+
+
+def test_flow_sources_rejects_non_json_response(
+    httpx_mock, sna_client: SNAClient
+) -> None:
+    add_login(httpx_mock)
+    httpx_mock.add_response(
+        url=f"{SNA_BASE}/smc-configuration/rest/v1/tenants/{TENANT_ID}/exporters",
+        text="<html>Not Found</html>",
+        headers={"content-type": "text/html"},
+    )
+
+    with pytest.raises(SNAError, match="non-JSON response"):
+        sna_client.get_flow_sources()
+
+
+def test_flow_sources_accepts_empty_success_response(
+    httpx_mock, sna_client: SNAClient
+) -> None:
+    add_login(httpx_mock)
+    httpx_mock.add_response(
+        url=f"{SNA_BASE}/smc-configuration/rest/v1/tenants/{TENANT_ID}/exporters",
+        status_code=200,
+        content=b"",
+    )
+
+    assert sna_client.get_flow_sources() == []
 
 
 def test_tenant_id_auto_resolves_first_tenant(httpx_mock) -> None:

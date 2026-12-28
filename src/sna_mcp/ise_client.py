@@ -26,6 +26,7 @@ from typing import Any
 import httpx
 
 from .config import ISEConfig
+from .errors import describe_status
 
 
 class ISEError(RuntimeError):
@@ -61,7 +62,7 @@ class ISEAncClient:
         try:
             resp = self._client.request(method.upper(), path, json=json)
         except httpx.HTTPError as exc:
-            raise ISEError(f"ISE ERS request failed: {exc}") from exc
+            raise ISEError(f"ISE ERS request failed: {type(exc).__name__}") from exc
 
         if resp.status_code == 401:
             raise ISEError(
@@ -72,7 +73,7 @@ class ISEAncClient:
             return None
         if resp.status_code not in expected:
             raise ISEError(
-                f"{method} {path} returned HTTP {resp.status_code}: {resp.text[:400]}"
+                f"ISE {method} {path} returned {describe_status(resp.status_code)}"
             )
         if not resp.content:
             return {"status": resp.status_code}
@@ -137,13 +138,12 @@ class ISEAncClient:
                 "POST", "/ers/config/ancpolicy", json=body
             )
         except httpx.HTTPError as exc:
-            raise ISEError(f"ISE ERS request failed: {exc}") from exc
+            raise ISEError(f"ISE ERS request failed: {type(exc).__name__}") from exc
         if resp.status_code == 401:
             raise ISEError("ISE ERS authentication failed (401).")
         if resp.status_code not in (200, 201):
             raise ISEError(
-                f"Create ANC policy returned HTTP {resp.status_code}: "
-                f"{resp.text[:400]}"
+                f"Create ANC policy returned {describe_status(resp.status_code)}"
             )
         location = resp.headers.get("Location")
         policy_id = location.rsplit("/", 1)[-1] if location else None

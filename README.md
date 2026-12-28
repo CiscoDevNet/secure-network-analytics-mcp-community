@@ -64,8 +64,13 @@ only run when `ISE_ENABLE_ANC_ACTIONS=true`; reads work without it.
 - **Reporting is asynchronous**: submit a query, poll for completion, then fetch
   results. The client handles both the v1 (`status == COMPLETED` / `percentComplete`)
   and v2 (`percentComplete`) flavours.
+- The SNA HTTP client negotiates **HTTP/2 when the Manager supports it**, and
+  falls back to HTTP/1.1 otherwise. This is needed by some Manager deployments
+  that reject HTTP/1.1 requests.
 - SNA Managers ship a **self-signed TLS cert**; `SNA_VERIFY_TLS` defaults to
-  `false` for lab use. Enable it (with a proper CA/cert) for production.
+  `false` for lab use. Enable it (with a proper CA/cert) for production. If
+  TLS verification fails, check that `SNA_VERIFY_TLS` is configured for your
+  environment and that the Manager certificate chains to the configured CA.
 - On deployments with a **Data Store** (`dataStoreType: CDS`, see
   `sna_get_domain_info`), the legacy **SOAP** API (e.g. host snapshot) is **not
   supported**, so this server uses REST endpoints exclusively.
@@ -91,7 +96,7 @@ They return an envelope so you always know if data was truncated:
 git clone https://github.com/CiscoDevNet/secure-network-analytics-mcp-community.git
 cd secure-network-analytics-mcp-community
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e .        # add ".[dev]" for tests
+pip install -e .        # add ".[dev]" for tests; HTTP/2 support is installed via httpx[http2]
 cp .env.example .env    # then fill in your SNA (and optional ISE) credentials
 ```
 
@@ -112,6 +117,14 @@ All settings come from environment variables (never hardcoded):
 | `SNA_TIMEOUT` | no | `30` | HTTP timeout (s) |
 | `SNA_POLL_INTERVAL` | no | `1` | Async poll interval (s) |
 | `SNA_POLL_TIMEOUT` | no | `300` | Async poll timeout (s) |
+
+## Errors
+
+A failed tool call reports missing settings by name, API failures by HTTP
+status, and network failures by exception type. Server response bodies are not
+included. Most tools return an MCP error. `sna_test_connection`,
+`ise_anc_test_connection`, `ise_anc_create_policy`, `ise_anc_quarantine` and
+`ise_anc_clear` instead return a normal result with an `error` field.
 
 ## Run
 
