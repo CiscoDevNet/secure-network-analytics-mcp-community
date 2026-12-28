@@ -315,7 +315,7 @@ class SNAClient:
         body = self.request(
             "GET", f"/smc-configuration/rest/v1/tenants/{tid}/exporters"
         )
-        if not isinstance(body, (dict, list)):
+        if body is not None and not isinstance(body, (dict, list)):
             raise SNAError(
                 "Flow sources endpoint returned a non-JSON response. "
                 "Check SNA API compatibility and endpoint access; use sna_raw_get "
